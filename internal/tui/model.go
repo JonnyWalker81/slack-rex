@@ -52,6 +52,7 @@ const (
 	modalReact
 	modalUpload
 	modalHelp
+	modalReactions
 	modalConfirmDelete
 	modalConfirmQuit
 	modalSectionEditor
@@ -346,7 +347,8 @@ type Model struct {
 	unsent               map[string]unsentMessage // composer content kept per conversation
 	composerLoaded       string                   // draft text last loaded into the composer
 	deleteTarget         *messageTarget           // message the open delete confirmation applies to
-	reactTarget          *messageTarget           // message the open reaction picker applies to
+	reactions            reactionView
+	reactTarget          *messageTarget // message the open reaction picker applies to
 	pendingFiles         []string
 
 	inlineImages    map[string]*inlineImageState
@@ -1776,6 +1778,10 @@ func (m *Model) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 		next := m.triageIdx + delta
 		return m, m.selectTriageIndex(next)
 	}
+	if m.modal == modalReactions {
+		m.reactions.scroll(delta, m.height)
+		return m, nil
+	}
 	if m.modal == modalReact {
 		cols := m.emojiGridCols()
 		filtered := FilterEmojis(m.emojiCatalog, m.modalInput.Value(), 120)
@@ -2067,7 +2073,7 @@ func (m *Model) handleModalClick(x, y int) (tea.Model, tea.Cmd) {
 				return m.handleModalKey(tea.KeyPressMsg{Code: rune(r.idx)})
 			}
 		}
-	case modalHelp, modalImagePreview:
+	case modalHelp, modalImagePreview, modalReactions:
 		m.modal = modalNone
 		return m, nil
 
@@ -2663,6 +2669,14 @@ func (m *Model) handleMessageNavKey(key string) (tea.Model, tea.Cmd) {
 		if m.focus == focusTimeline && m.activeChan != nil && *idx >= 0 && *idx < len(list) {
 			return m.openThreadForMessage(list[*idx])
 		}
+	case "R":
+		if sel := m.selectedMessage(); sel != nil {
+			if len(sel.Reactions) == 0 {
+				return m, m.setStatus("No reactions yet")
+			}
+			m.reactions = m.newReactionView(*sel)
+			m.modal = modalReactions
+		}
 	case "+":
 		if m.reactTarget = m.targetForSelected(); m.reactTarget != nil {
 			m.emojiForInsert = false
@@ -3074,6 +3088,16 @@ func (m *Model) handleModalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case modalSectionEditor:
 		return m, m.sectionEditorKey(msg)
+	case modalReactions:
+		switch key {
+		case "j", "down":
+			m.reactions.scroll(1, m.height)
+		case "k", "up":
+			m.reactions.scroll(-1, m.height)
+		case "R", "q", "enter":
+			m.modal = modalNone
+		}
+		return m, nil
 	case modalHelp:
 		if key == "?" || key == "q" || key == "enter" {
 			m.modal = modalNone
@@ -4358,6 +4382,8 @@ func (m *Model) renderModal() string {
 		content, relHits = m.renderMove()
 	case modalSectionEditor:
 		content, relHits = m.renderSectionEditor()
+	case modalReactions:
+		content = m.renderReactions()
 	case modalHelp:
 		verLine := fmt.Sprintf("slack-rex %s", version.Version)
 		if m.daemonVersion != "" && m.daemonVersion != version.Version {
@@ -4382,6 +4408,7 @@ func (m *Model) renderModal() string {
 			"  Z              Zen / Focus Mode (pause desktop notifications & Rex pills with timer + end-of-session Triage)",
 			"  t / Enter      Open thread for selected message",
 			"  +              Visual emoji picker (react to selected message)",
+			"  R              See who reacted to the selected message",
 			"  Alt+E / Ctrl+O Visual emoji picker while composing (inserts emoji)",
 			"  e / d          Edit or delete selected message",
 			"  y / Y          Yank (copy) message text (`y`) or link/quote (`Y`); or drag mouse to copy",
