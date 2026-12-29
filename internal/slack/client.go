@@ -915,6 +915,21 @@ func (c *Client) DeleteMessage(ctx context.Context, channelID, ts string) error 
 	}, nil)
 }
 
+// MessagePermalink lets Slack supply the workspace URL and thread context.
+func (c *Client) MessagePermalink(ctx context.Context, channel, ts string) (string, error) {
+	var result struct {
+		Permalink string `json:"permalink"`
+	}
+	if err := c.postForm(ctx, "chat.getPermalink", url.Values{"channel": {channel}, "message_ts": {ts}}, &result); err != nil {
+		return "", err
+	}
+	u, err := url.Parse(result.Permalink)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" {
+		return "", errors.New("Slack returned an invalid message link")
+	}
+	return result.Permalink, nil
+}
+
 // AddReaction adds an emoji reaction to a message.
 func (c *Client) AddReaction(ctx context.Context, channelID, ts, emoji string) error {
 	emoji = strings.Trim(emoji, ":")

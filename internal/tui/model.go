@@ -164,6 +164,7 @@ type (
 		semanticNote     string
 		err              error
 	}
+	permalinkMsg    string
 	actionResultMsg struct {
 		status         string
 		statusRendered bool
@@ -1512,6 +1513,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case zenSetResultMsg:
 		return m, m.handleZenSetResult(msg)
 
+	case permalinkMsg:
+		return m, m.yankTextCmd(string(msg), "message link")
 	case actionResultMsg:
 		if msg.err != nil {
 			errText := msg.err.Error()
@@ -2686,6 +2689,19 @@ func (m *Model) handleMessageNavKey(key string) (tea.Model, tea.Cmd) {
 	case "o":
 		if sel := m.selectedMessage(); sel != nil {
 			return m, m.openSelectedMediaCmd(*sel)
+		}
+	case "ctrl+y":
+		if sel := m.selectedMessage(); sel != nil && m.activeChan != nil {
+			p := rpc.PermalinkParams{TeamID: m.activeChan.TeamID, Channel: m.activeChan.ID, TS: sel.TS, ThreadTS: sel.ThreadTS}
+			return m, func() tea.Msg {
+				ctx, cancel := context.WithTimeout(m.ctx, 10*time.Second)
+				defer cancel()
+				var link string
+				if err := m.client.Call(ctx, "permalink", p, &link); err != nil {
+					return actionResultMsg{err: fmt.Errorf("copy message link: %w", err)}
+				}
+				return permalinkMsg(link)
+			}
 		}
 	case "y":
 		if sel := m.selectedMessage(); sel != nil {
@@ -4384,6 +4400,7 @@ func (m *Model) renderModal() string {
 			"  +              Visual emoji picker (react to selected message)",
 			"  Alt+E / Ctrl+O Visual emoji picker while composing (inserts emoji)",
 			"  e / d          Edit or delete selected message",
+			"  Ctrl+Y         Copy Slack link to the selected message or reply",
 			"  y / Y          Yank (copy) message text (`y`) or link/quote (`Y`); or drag mouse to copy",
 			"  o              Open link, Huddle, or attachment (OS opener / rex open)",
 			"  v              Fullscreen image preview (Kitty Graphics or half-blocks fallback)",

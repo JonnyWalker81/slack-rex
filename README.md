@@ -144,6 +144,7 @@ Open TUI sessions automatically reconnect when the daemon restarts (press `U` in
 | `x` or right-click a conversation | Move within its workspace. Select a custom section, Starred or the default home with ↑/↓ and Enter, or click a destination. Esc cancels. A confirmed move clears the sidebar filter and reveals the conversation in All. |
 | `j` / `k` / `h` / `l` | Navigate messages & panes (`g` top, `G` bottom, `h`/`l` between sidebar, timeline & thread) |
 | `b` / `B` (`Alt+←`/`→`) | Navigate **Back** / **Forward** across channel & search history |
+| `Ctrl+Y` | Copy the Slack permalink for the selected message or thread reply (requires a connection to Slack). |
 | `y` / `Y` | **Yank (copy)** message text (`y`) or link/quote (`Y`) via OSC 52 + clipboard |
 | `i` / `a` | Focus message composer (`Enter` send, `Alt+Enter` newline, `Esc` cancel, inline `@`/`#`/`:` autocomplete) |
 | `Tab` / `↑` / `↓` | Navigate & insert inline `@user`, `#channel`, `:emoji:` autocomplete suggestions |

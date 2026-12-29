@@ -546,6 +546,21 @@ func (s *Server) handleRPC(_ context.Context, method string, raw json.RawMessage
 		s.rpcServer.Broadcast(rpc.Event{Type: "message_deleted", TeamID: ch.TeamID, ChannelID: ch.ID, TS: p.TS})
 		return map[string]bool{"ok": true}, nil
 
+	case "permalink":
+		var p rpc.PermalinkParams
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return nil, err
+		}
+		ch, err := s.store.ResolveChannelExact(p.TeamID, p.Channel)
+		if err != nil {
+			return nil, err
+		}
+		link := "https://acme-eng.slack.com/archives/" + ch.ID + "/p" + strings.ReplaceAll(p.TS, ".", "")
+		if p.ThreadTS != "" && p.ThreadTS != p.TS {
+			link += "?thread_ts=" + p.ThreadTS + "&cid=" + ch.ID
+		}
+		return link, nil
+
 	case "react":
 		var p rpc.ReactParams
 		if err := json.Unmarshal(raw, &p); err != nil {

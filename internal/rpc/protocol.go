@@ -112,6 +112,14 @@ type EditParams struct {
 	Text    string `json:"text"`
 }
 
+// PermalinkParams identifies a single message, including a reply by its own TS.
+type PermalinkParams struct {
+	ThreadTS string `json:"thread_ts,omitempty"` // Used by the offline demo to simulate Slack’s response.
+	TeamID   string `json:"team_id"`
+	Channel  string `json:"channel"`
+	TS       string `json:"ts"`
+}
+
 // DeleteParams deletes a message.
 type DeleteParams struct {
 	TeamID  string `json:"team_id,omitempty"`
