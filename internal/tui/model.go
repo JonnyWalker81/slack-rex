@@ -2672,7 +2672,7 @@ func (m *Model) handleMessageNavKey(key string) (tea.Model, tea.Cmd) {
 		if m.focus == focusTimeline && m.activeChan != nil && *idx >= 0 && *idx < len(list) {
 			return m.openThreadForMessage(list[*idx])
 		}
-	case "R":
+	case "=":
 		if m.drawer != nil {
 			m.drawer = nil
 			return m, nil
@@ -4422,8 +4422,7 @@ func (m *Model) renderModal() string {
 			"  T              Priority Triage Queue (ranked P0–P3 missed messages: e done · r reply · 1/2/3 ack · E sweep bots)",
 			"  Z              Zen / Focus Mode (pause desktop notifications & Rex pills with timer + end-of-session Triage)",
 			"  t / Enter      Open thread for selected message",
-			"  +              Visual emoji picker (react to selected message)",
-			"  R              Toggle names below reactions (PgUp/PgDn for more)",
+			"  + / =          Add a reaction (`+`) or toggle names (`=`, PgUp/PgDn for more)",
 			"  Alt+E / Ctrl+O Visual emoji picker while composing (inserts emoji)",
 			"  e / d          Edit or delete selected message",
 			"  y / Y          Yank (copy) message text (`y`) or link/quote (`Y`); or drag mouse to copy",

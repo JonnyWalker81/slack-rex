@@ -27,6 +27,10 @@ func TestReactionDrawer(t *testing.T) {
 	}
 	key := func(k rune) { m.Update(tea.KeyPressMsg{Code: k}) }
 	key('R')
+	if m.drawer != nil {
+		t.Fatal("R still opens the drawer")
+	}
+	key('=')
 	if m.modal != modalNone || m.drawer == nil {
 		t.Fatal("expected an inline drawer")
 	}
@@ -43,12 +47,12 @@ func TestReactionDrawer(t *testing.T) {
 	if strings.Contains(render(), "Maya") || !m.threadOpen || m.threadIdx != 1 {
 		t.Fatal("Esc should close only the drawer")
 	}
-	key('R')
+	key('=')
 	key('k')
 	if m.drawer != nil || m.threadIdx != 0 {
 		t.Fatal("drawer intercepted navigation")
 	}
-	key('R')
+	key('=')
 	if m.drawer != nil || m.statusLine != "No reactions yet" {
 		t.Fatal("expected empty state")
 	}
@@ -66,7 +70,7 @@ func TestReactionDrawerPages(t *testing.T) {
 	render := func(height int) string {
 		return ansi.Strip(m.renderMessageList(m.messages, 0, true, "", 0, 34, 30, height, 0, nil, nil, &m.timelineScroll, false, nil, &m.timelineCache))
 	}
-	m.handleMessageNavKey("R")
+	m.handleMessageNavKey("=")
 	if view := render(5); !strings.Contains(view, "first") || !strings.Contains(view, "1/2") {
 		t.Fatal(view)
 	}
@@ -77,7 +81,7 @@ func TestReactionDrawerPages(t *testing.T) {
 	if view := render(24); !strings.Contains(view, "first") || !strings.Contains(view, "fourth") || strings.Contains(view, "PgUp") {
 		t.Fatal(view)
 	}
-	m.handleMessageNavKey("R")
+	m.handleMessageNavKey("=")
 	if strings.Contains(render(24), "first") {
 		t.Fatal("drawer remained cached")
 	}
