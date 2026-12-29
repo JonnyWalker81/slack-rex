@@ -5,42 +5,80 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/kvkenyon/slack-rex/internal/store"
 )
 
-func TestReactionInspector(t *testing.T) {
+func TestReactionDrawer(t *testing.T) {
 	m := NewModel(Options{})
-	m.width, m.height = 60, 11
+	m.width, m.height = 90, 30
 	m.activeChan = &store.Channel{TeamID: "T1", ID: "C1"}
 	m.userByID = map[string]store.User{"U1": {TeamID: "T1", DisplayName: "Maya"}}
 	m.focus = focusThread
-	m.threadMsgs = []store.Message{{}, {TeamID: "T1", ChannelID: "C1", Text: "Reply", Reactions: []store.Reaction{{Name: "rocket", Count: 3, Users: []string{"U1", "U2"}}, {Name: "eyes", Count: 1}}}}
-	m.threadIdx = 1
-	m.handleKey(tea.KeyPressMsg{Code: 'R'})
-	if m.modal != modalReactions {
-		t.Fatal("inspector did not open")
+	m.threadOpen = true
+	m.threadMsgs = []store.Message{
+		{TS: "1700.1", Text: "Parent"},
+		{TeamID: "T1", ChannelID: "C1", TS: "1700.2", Text: "Reply", Reactions: []store.Reaction{{Name: "rocket", Count: 3, Users: []string{"U1", "U2"}}, {Name: "eyes", Count: 1}}},
 	}
-	view := m.renderReactions()
-	for _, want := range []string{"Reply", "rocket", "Maya", "U2"} {
+	m.threadIdx = 1
+	render := func() string { return ansi.Strip(m.renderThreadPane(0, 90, 30)) }
+	if strings.Contains(render(), "Maya") {
+		t.Fatal("drawer initially visible")
+	}
+	key := func(k rune) { m.Update(tea.KeyPressMsg{Code: k}) }
+	key('R')
+	if m.modal != modalNone || m.drawer == nil {
+		t.Fatal("expected an inline drawer")
+	}
+	view := render()
+	for _, want := range []string{"Parent", "Reply", "Maya, U2, +1 more", "names unavailable"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("missing %s in %s", want, view)
 		}
 	}
-	m.handleModalKey(tea.KeyPressMsg{Code: 'j'})
-	if !strings.Contains(m.renderReactions(), "+1 more") {
-		t.Fatal("missing partial list indicator")
+	if strings.Index(view, "Maya") < strings.Index(view, "🚀 3") {
+		t.Fatal("names should follow counts")
 	}
-	m.height = 30
-	if !strings.Contains(m.renderReactions(), "eyes") || m.reactions.offset != 0 {
-		t.Fatal("resize did not reveal all groups")
+	key(tea.KeyEscape)
+	if strings.Contains(render(), "Maya") || !m.threadOpen || m.threadIdx != 1 {
+		t.Fatal("Esc should close only the drawer")
 	}
-	m.handleModalKey(tea.KeyPressMsg{Code: tea.KeyEscape})
-	if m.modal != modalNone || m.focus != focusThread || m.threadIdx != 1 {
-		t.Fatal("lost reply selection")
+	key('R')
+	key('k')
+	if m.drawer != nil || m.threadIdx != 0 {
+		t.Fatal("drawer intercepted navigation")
 	}
-	m.threadIdx = 0
-	m.handleMessageNavKey("R")
-	if m.modal != modalNone || m.statusLine != "No reactions yet" {
+	key('R')
+	if m.drawer != nil || m.statusLine != "No reactions yet" {
 		t.Fatal("expected empty state")
+	}
+}
+
+func TestReactionDrawerPages(t *testing.T) {
+	m := NewModel(Options{})
+	m.focus = focusTimeline
+	m.msgIdx = 0
+	msg := store.Message{TS: "1700.1", Text: strings.Repeat("test\n", 12)}
+	for _, id := range []string{"first", "second", "third", "fourth"} {
+		msg.Reactions = append(msg.Reactions, store.Reaction{Name: "rocket", Users: []string{id}, Count: 1})
+	}
+	m.messages = []store.Message{msg}
+	render := func(height int) string {
+		return ansi.Strip(m.renderMessageList(m.messages, 0, true, "", 0, 34, 30, height, 0, nil, nil, &m.timelineScroll, false, nil, &m.timelineCache))
+	}
+	m.handleMessageNavKey("R")
+	if view := render(5); !strings.Contains(view, "first") || !strings.Contains(view, "1/2") {
+		t.Fatal(view)
+	}
+	m.handleMessageNavKey("pgdown")
+	if view := render(5); !strings.Contains(view, "fourth") || strings.Contains(view, "first") {
+		t.Fatal(view)
+	}
+	if view := render(24); !strings.Contains(view, "first") || !strings.Contains(view, "fourth") || strings.Contains(view, "PgUp") {
+		t.Fatal(view)
+	}
+	m.handleMessageNavKey("R")
+	if strings.Contains(render(24), "first") {
+		t.Fatal("drawer remained cached")
 	}
 }

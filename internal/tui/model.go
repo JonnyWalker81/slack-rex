@@ -52,7 +52,6 @@ const (
 	modalReact
 	modalUpload
 	modalHelp
-	modalReactions
 	modalConfirmDelete
 	modalConfirmQuit
 	modalSectionEditor
@@ -274,6 +273,7 @@ type msgListCache struct {
 	rev      uint64
 	width    int
 	lastRead string
+	drawer   drawerLayout
 	flat     []msgLineMeta
 	spans    []msgEntrySpan
 }
@@ -347,7 +347,7 @@ type Model struct {
 	unsent               map[string]unsentMessage // composer content kept per conversation
 	composerLoaded       string                   // draft text last loaded into the composer
 	deleteTarget         *messageTarget           // message the open delete confirmation applies to
-	reactions            reactionView
+	drawer               *reactionDrawer
 	reactTarget          *messageTarget // message the open reaction picker applies to
 	pendingFiles         []string
 
@@ -1085,6 +1085,9 @@ func (m *Model) syncOSCStatus() {
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	model, cmd := m.update(msg)
+	if m.drawer != nil && !m.drawer.matches(m) {
+		m.drawer = nil
+	}
 	// Navigation and manual collapse can both persist the sidebar layout.
 	if err := m.collapseErr; err != nil {
 		m.collapseErr = nil
@@ -1778,10 +1781,6 @@ func (m *Model) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 		next := m.triageIdx + delta
 		return m, m.selectTriageIndex(next)
 	}
-	if m.modal == modalReactions {
-		m.reactions.scroll(delta, m.height)
-		return m, nil
-	}
 	if m.modal == modalReact {
 		cols := m.emojiGridCols()
 		filtered := FilterEmojis(m.emojiCatalog, m.modalInput.Value(), 120)
@@ -2073,7 +2072,7 @@ func (m *Model) handleModalClick(x, y int) (tea.Model, tea.Cmd) {
 				return m.handleModalKey(tea.KeyPressMsg{Code: rune(r.idx)})
 			}
 		}
-	case modalHelp, modalImagePreview, modalReactions:
+	case modalHelp, modalImagePreview:
 		m.modal = modalNone
 		return m, nil
 
@@ -2464,6 +2463,10 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.cycleFocus(-1)
 		return m, nil
 	case "esc":
+		if m.drawer != nil {
+			m.drawer = nil
+			return m, nil
+		}
 		if m.focus == focusSidebar && strings.TrimSpace(m.sidebarFilter.Value()) != "" {
 			m.sidebarFilter.SetValue("")
 			m.sidebarIdx = 0
@@ -2670,12 +2673,25 @@ func (m *Model) handleMessageNavKey(key string) (tea.Model, tea.Cmd) {
 			return m.openThreadForMessage(list[*idx])
 		}
 	case "R":
+		if m.drawer != nil {
+			m.drawer = nil
+			return m, nil
+		}
 		if sel := m.selectedMessage(); sel != nil {
 			if len(sel.Reactions) == 0 {
 				return m, m.setStatus("No reactions yet")
 			}
-			m.reactions = m.newReactionView(*sel)
-			m.modal = modalReactions
+			*manual = false
+			m.drawer = &reactionDrawer{focus: m.focus, team: sel.TeamID, channel: sel.ChannelID, ts: sel.TS}
+		}
+	case "pgup", "pgdown":
+		if d := m.drawer; d != nil {
+			*manual = false
+			if key == "pgup" {
+				d.page = max(0, d.page-1)
+			} else if d.page+1 < d.pages {
+				d.page++
+			}
 		}
 	case "+":
 		if m.reactTarget = m.targetForSelected(); m.reactTarget != nil {
@@ -3088,16 +3104,6 @@ func (m *Model) handleModalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case modalSectionEditor:
 		return m, m.sectionEditorKey(msg)
-	case modalReactions:
-		switch key {
-		case "j", "down":
-			m.reactions.scroll(1, m.height)
-		case "k", "up":
-			m.reactions.scroll(-1, m.height)
-		case "R", "q", "enter":
-			m.modal = modalNone
-		}
-		return m, nil
 	case modalHelp:
 		if key == "?" || key == "q" || key == "enter" {
 			m.modal = modalNone
@@ -3881,7 +3887,11 @@ func (m *Model) renderMessageList(msgs []store.Message, selIdx int, focused bool
 	}
 
 	// Build/reuse cached flattened message lines so scrolling & cursor movement are O(viewport)!
-	if cache == nil || !cache.valid || cache.rev != m.msgCacheRev || cache.width != w || cache.lastRead != lastRead {
+	var drawer drawerLayout
+	if focused && m.drawer != nil && m.drawer.matches(m) && !m.triageMode {
+		drawer = drawerLayout{index: selIdx, limit: min(6, max(1, maxLines-3)), page: m.drawer.page}
+	}
+	if cache == nil || cache.drawer != drawer || !cache.valid || cache.rev != m.msgCacheRev || cache.width != w || cache.lastRead != lastRead {
 		type imgSlot struct {
 			key  string
 			cols int
@@ -3995,6 +4005,10 @@ func (m *Model) renderMessageList(msgs []store.Message, selIdx int, focused bool
 			}
 			if rx := FormatReactions(msg.Reactions); rx != "" {
 				msgBuf.WriteString("\n" + m.styles.reactionPill.Render(rx))
+				if drawer.limit > 0 && i == drawer.index {
+					msgBuf.WriteString("\n" + m.renderReactionDrawer(msg, w-2, drawer.limit))
+					drawer.page = m.drawer.page
+				}
 			}
 			showThreadHints := threadHintY != nil
 			if showThreadHints && msg.ReplyCount > 0 && msg.ThreadTS == msg.TS {
@@ -4072,6 +4086,7 @@ func (m *Model) renderMessageList(msgs []store.Message, selIdx int, focused bool
 		}
 		if cache != nil {
 			cache.valid = true
+			cache.drawer = drawer
 			cache.rev = m.msgCacheRev
 			cache.width = w
 			cache.lastRead = lastRead
@@ -4120,7 +4135,9 @@ func (m *Model) renderMessageList(msgs []store.Message, selIdx int, focused bool
 
 	if !manualScroll {
 		selSpan := spans[selEntryPos]
-		if selSpan.start < top {
+		if drawer.limit > 0 && selSpan.end-selSpan.start >= maxLines {
+			top = selSpan.end - maxLines
+		} else if selSpan.start < top {
 			top = selSpan.start
 		} else if selSpan.end > top+maxLines {
 			if selSpan.end-selSpan.start >= maxLines {
@@ -4382,8 +4399,6 @@ func (m *Model) renderModal() string {
 		content, relHits = m.renderMove()
 	case modalSectionEditor:
 		content, relHits = m.renderSectionEditor()
-	case modalReactions:
-		content = m.renderReactions()
 	case modalHelp:
 		verLine := fmt.Sprintf("slack-rex %s", version.Version)
 		if m.daemonVersion != "" && m.daemonVersion != version.Version {
@@ -4408,7 +4423,7 @@ func (m *Model) renderModal() string {
 			"  Z              Zen / Focus Mode (pause desktop notifications & Rex pills with timer + end-of-session Triage)",
 			"  t / Enter      Open thread for selected message",
 			"  +              Visual emoji picker (react to selected message)",
-			"  R              See who reacted to the selected message",
+			"  R              Toggle names below reactions (PgUp/PgDn for more)",
 			"  Alt+E / Ctrl+O Visual emoji picker while composing (inserts emoji)",
 			"  e / d          Edit or delete selected message",
 			"  y / Y          Yank (copy) message text (`y`) or link/quote (`Y`); or drag mouse to copy",

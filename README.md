@@ -150,7 +150,7 @@ Open TUI sessions automatically reconnect when the daemon restarts (press `U` in
 | `Ctrl+E` | Compose long message in `$EDITOR` |
 | `t` / `Enter` | Open thread drawer for selected message (`Esc` closes) |
 | `+` / `Alt+E` | Visual emoji picker (standard Unicode + custom workspace emojis!) |
-| `R` | See who reacted to the selected message or reply. Scroll with `j`/`k` or arrows and close with `Esc`. |
+| `R` | Show names below reactions on a message or reply. Use `PgUp`/`PgDn` for longer lists. Press `R` or `Esc` to close, or move to another message. |
 | `v` / `o` | Fullscreen image zoom (`v`) · Open link, Huddle, or file (`o`) |
 | `Ctrl+V` / `V` | Paste screenshot directly from clipboard (macOS & Linux Wayland/X11) |
 | Drag & Drop / `Ctrl+U` | Drop any screenshot or file onto the pane to attach & upload |
