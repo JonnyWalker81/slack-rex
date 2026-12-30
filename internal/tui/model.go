@@ -274,6 +274,7 @@ type msgListCache struct {
 	rev      uint64
 	width    int
 	lastRead string
+	drawer   drawerLayout
 	flat     []msgLineMeta
 	spans    []msgEntrySpan
 }
@@ -347,7 +348,8 @@ type Model struct {
 	unsent               map[string]unsentMessage // composer content kept per conversation
 	composerLoaded       string                   // draft text last loaded into the composer
 	deleteTarget         *messageTarget           // message the open delete confirmation applies to
-	reactTarget          *messageTarget           // message the open reaction picker applies to
+	drawer               *reactionDrawer
+	reactTarget          *messageTarget // message the open reaction picker applies to
 	pendingFiles         []string
 
 	inlineImages    map[string]*inlineImageState
@@ -1084,6 +1086,9 @@ func (m *Model) syncOSCStatus() {
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	model, cmd := m.update(msg)
+	if m.drawer != nil && !m.drawer.matches(m) {
+		m.drawer = nil
+	}
 	// Navigation and manual collapse can both persist the sidebar layout.
 	if err := m.collapseErr; err != nil {
 		m.collapseErr = nil
@@ -2461,6 +2466,10 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.cycleFocus(-1)
 		return m, nil
 	case "esc":
+		if m.drawer != nil {
+			m.drawer = nil
+			return m, nil
+		}
 		if m.focus == focusSidebar && strings.TrimSpace(m.sidebarFilter.Value()) != "" {
 			m.sidebarFilter.SetValue("")
 			m.sidebarIdx = 0
@@ -2665,6 +2674,27 @@ func (m *Model) handleMessageNavKey(key string) (tea.Model, tea.Cmd) {
 	case "t", "enter":
 		if m.focus == focusTimeline && m.activeChan != nil && *idx >= 0 && *idx < len(list) {
 			return m.openThreadForMessage(list[*idx])
+		}
+	case "=":
+		if m.drawer != nil {
+			m.drawer = nil
+			return m, nil
+		}
+		if sel := m.selectedMessage(); sel != nil {
+			if len(sel.Reactions) == 0 {
+				return m, m.setStatus("No reactions yet")
+			}
+			*manual = false
+			m.drawer = &reactionDrawer{focus: m.focus, team: sel.TeamID, channel: sel.ChannelID, ts: sel.TS}
+		}
+	case "pgup", "pgdown":
+		if d := m.drawer; d != nil {
+			*manual = false
+			if key == "pgup" {
+				d.page = max(0, d.page-1)
+			} else if d.page+1 < d.pages {
+				d.page++
+			}
 		}
 	case "+":
 		if m.reactTarget = m.targetForSelected(); m.reactTarget != nil {
@@ -3873,7 +3903,11 @@ func (m *Model) renderMessageList(msgs []store.Message, selIdx int, focused bool
 	}
 
 	// Build/reuse cached flattened message lines so scrolling & cursor movement are O(viewport)!
-	if cache == nil || !cache.valid || cache.rev != m.msgCacheRev || cache.width != w || cache.lastRead != lastRead {
+	var drawer drawerLayout
+	if focused && m.drawer != nil && m.drawer.matches(m) && !m.triageMode {
+		drawer = drawerLayout{index: selIdx, limit: min(6, max(1, maxLines-3)), page: m.drawer.page}
+	}
+	if cache == nil || cache.drawer != drawer || !cache.valid || cache.rev != m.msgCacheRev || cache.width != w || cache.lastRead != lastRead {
 		type imgSlot struct {
 			key  string
 			cols int
@@ -3987,6 +4021,10 @@ func (m *Model) renderMessageList(msgs []store.Message, selIdx int, focused bool
 			}
 			if rx := FormatReactions(msg.Reactions); rx != "" {
 				msgBuf.WriteString("\n" + m.styles.reactionPill.Render(rx))
+				if drawer.limit > 0 && i == drawer.index {
+					msgBuf.WriteString("\n" + m.renderReactionDrawer(msg, w-2, drawer.limit))
+					drawer.page = m.drawer.page
+				}
 			}
 			showThreadHints := threadHintY != nil
 			if showThreadHints && msg.ReplyCount > 0 && msg.ThreadTS == msg.TS {
@@ -4064,6 +4102,7 @@ func (m *Model) renderMessageList(msgs []store.Message, selIdx int, focused bool
 		}
 		if cache != nil {
 			cache.valid = true
+			cache.drawer = drawer
 			cache.rev = m.msgCacheRev
 			cache.width = w
 			cache.lastRead = lastRead
@@ -4112,7 +4151,9 @@ func (m *Model) renderMessageList(msgs []store.Message, selIdx int, focused bool
 
 	if !manualScroll {
 		selSpan := spans[selEntryPos]
-		if selSpan.start < top {
+		if drawer.limit > 0 && selSpan.end-selSpan.start >= maxLines {
+			top = selSpan.end - maxLines
+		} else if selSpan.start < top {
 			top = selSpan.start
 		} else if selSpan.end > top+maxLines {
 			if selSpan.end-selSpan.start >= maxLines {
@@ -4397,7 +4438,7 @@ func (m *Model) renderModal() string {
 			"  T              Priority Triage Queue (ranked P0–P3 missed messages: e done · r reply · 1/2/3 ack · E sweep bots)",
 			"  Z              Zen / Focus Mode (pause desktop notifications & Rex pills with timer + end-of-session Triage)",
 			"  t / Enter      Open thread for selected message",
-			"  +              Visual emoji picker (react to selected message)",
+			"  + / =          Add a reaction (`+`) or toggle names (`=`, PgUp/PgDn for more)",
 			"  Alt+E / Ctrl+O Visual emoji picker while composing (inserts emoji)",
 			"  e / d          Edit or delete selected message",
 			"  Ctrl+Y         Copy Slack link to the selected message or reply",

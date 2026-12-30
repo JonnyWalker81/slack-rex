@@ -232,7 +232,7 @@ func seedDemoWorkspace(st *store.Store) error {
 					Footer: "GitHub Actions · Ed25519 Signed",
 				},
 			},
-			Reactions: []store.Reaction{{Name: "rocket", Count: 4}, {Name: "white_check_mark", Count: 3}},
+			Reactions: []store.Reaction{{Name: "rocket", Count: 4, Users: []string{"U01MAYA", "U01SAM", "U01ELENA", "U01ALEX"}}, {Name: "white_check_mark", Count: 3, Users: []string{"U01MAYA", "U01SAM", "U01ELENA"}}},
 		},
 		{
 			TeamID: demoTeamID, ChannelID: "C01DEPLOY", TS: tsDep2, UserID: "U01MAYA",
@@ -252,14 +252,14 @@ func seedDemoWorkspace(st *store.Store) error {
 					Thumb720:           "https://demo.slack-rex.local/files/deploy-latency.png",
 				},
 			},
-			Reactions: []store.Reaction{{Name: "fire", Count: 5}, {Name: "eyes", Count: 2}},
+			Reactions: []store.Reaction{{Name: "fire", Count: 5, Users: []string{"U01MAYA", "U01SAM", "U01ELENA", "U01ALEX"}}, {Name: "eyes", Count: 2, Users: []string{"U01MAYA", "U01SAM"}}},
 		},
 		{
 			TeamID: demoTeamID, ChannelID: "C01DEPLOY", TS: tsDep3, UserID: "U01SAM",
 			Text:        "<@U01ALEX> canary looks rock solid — zero race warnings and memory stayed flat at 38 MB. Ready to announce in <#C01GENERAL|general>?",
 			ReplyCount:  2,
 			LatestReply: tsDepReply2,
-			Reactions:   []store.Reaction{{Name: "thumbsup", Count: 2}},
+			Reactions:   []store.Reaction{{Name: "thumbsup", Count: 2, Users: []string{"U01MAYA", "U01SAM"}}},
 		},
 		{
 			TeamID: demoTeamID, ChannelID: "C01DEPLOY", TS: tsDepReply1, ThreadTS: tsDep3, UserID: "U01ALEX",
@@ -301,7 +301,7 @@ func seedDemoWorkspace(st *store.Store) error {
 		{
 			TeamID: demoTeamID, ChannelID: "C01ENG", TS: tsEng2, UserID: "U01ELENA",
 			Text:      "Love that MCP connects to `agent.sock` by default so agents can only read & stage drafts:\n```sh\nslack-rex mcp          # read + draft-only over agent.sock\nslack-rex triage       # P0..P3 missed message queue\n```",
-			Reactions: []store.Reaction{{Name: "sparkles", Count: 3}},
+			Reactions: []store.Reaction{{Name: "sparkles", Count: 3, Users: []string{"U01MAYA", "U01SAM", "U01ELENA"}}},
 		},
 		{
 			TeamID: demoTeamID, ChannelID: "C01ENG", TS: tsEng3, UserID: "U01MAYA",
