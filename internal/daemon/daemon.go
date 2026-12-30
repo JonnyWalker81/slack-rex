@@ -1407,6 +1407,21 @@ func (d *Daemon) handleRPC(ctx context.Context, method string, raw json.RawMessa
 		d.rpcServer.Broadcast(rpc.Event{Type: "message_deleted", TeamID: ch.TeamID, ChannelID: ch.ID, TS: p.TS})
 		return map[string]bool{"ok": true}, nil
 
+	case "permalink":
+		var p rpc.PermalinkParams
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return nil, err
+		}
+		ch, err := d.store.ResolveChannelExact(p.TeamID, p.Channel)
+		if err != nil {
+			return nil, err
+		}
+		rt, err := d.getRuntime(ch.TeamID)
+		if err != nil {
+			return nil, err
+		}
+		return rt.client.MessagePermalink(ctx, ch.ID, p.TS)
+
 	case "react":
 		var p rpc.ReactParams
 		if err := json.Unmarshal(raw, &p); err != nil {
