@@ -175,6 +175,7 @@ func TestPresenceModesAndZen(t *testing.T) {
 }
 
 func TestRunSignalsWithoutWaitingForInterval(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp") // macOS's own temp dir makes the socket path too long to bind
 	t.Setenv("SLACK_REX_NO_UPDATE_CHECK", "1")
 	t.Setenv("SLACK_REX_NO_EMBED", "1")
 	d, fake := newPresenceDaemon(t)
