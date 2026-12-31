@@ -142,7 +142,7 @@ Open TUI sessions automatically reconnect when the daemon restarts (press `U` in
 | `Ctrl+K` | Quick Switcher across all workspaces, channels & DMs |
 | `X` on a conversation | Move several conversations in its workspace. Use ↑/↓ and Space or click to toggle selections. Press Enter to review the count and workspace, then Enter or click a destination to move. Esc cancels. After a partial move, check the reported IDs and retry only those conversations. |
 | `x` or right-click a conversation | Move within its workspace. Select a custom section, Starred or the default home with ↑/↓ and Enter, or click a destination. Esc cancels. A confirmed move clears the sidebar filter and reveals the conversation in All. |
-| `j` / `k` / `h` / `l` | Navigate messages & panes (`g` top, `G` bottom, `h`/`l` between sidebar, timeline & thread) |
+| `j` / `k` / `h` / `l` | Navigate messages & panes (`g` top, `G` bottom, `h`/`l` between sidebar, timeline & thread). Near the top of a channel, going up with `k`, `g` or the wheel loads older messages. |
 | `b` / `B` (`Alt+←`/`→`) | Navigate **Back** / **Forward** across channel & search history |
 | `Ctrl+Y` | Copy the Slack permalink for the selected message or thread reply (requires a connection to Slack). |
 | `y` / `Y` | **Yank (copy)** message text (`y`) or link/quote (`Y`) via OSC 52 + clipboard |

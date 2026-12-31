@@ -842,6 +842,29 @@ func (c *Client) ConversationsHistoryAt(ctx context.Context, channelID, latest s
 	return out, nil
 }
 
+// ConversationsHistoryBefore fetches up to limit messages older than before, and
+// reports whether Slack has even older ones.
+func (c *Client) ConversationsHistoryBefore(ctx context.Context, channelID, before string, limit int) ([]store.Message, bool, error) {
+	params := url.Values{
+		"channel":   {channelID},
+		"latest":    {before},
+		"inclusive": {"false"},
+		"limit":     {strconv.Itoa(limit)},
+	}
+	var resp struct {
+		Messages []rawMessage `json:"messages"`
+		HasMore  bool         `json:"has_more"`
+	}
+	if err := c.postForm(ctx, "conversations.history", params, &resp); err != nil {
+		return nil, false, err
+	}
+	out := make([]store.Message, 0, len(resp.Messages))
+	for _, rm := range resp.Messages {
+		out = append(out, convertRawMessage(c.teamID, channelID, rm))
+	}
+	return out, resp.HasMore, nil
+}
+
 // ConversationsReplies fetches all messages in a thread.
 func (c *Client) ConversationsReplies(ctx context.Context, channelID, threadTS string, limit int) ([]store.Message, error) {
 	if limit <= 0 {
