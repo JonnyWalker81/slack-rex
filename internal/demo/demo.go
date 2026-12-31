@@ -459,6 +459,25 @@ func (s *Server) handleRPC(_ context.Context, method string, raw json.RawMessage
 		}
 		return rpc.MessagesResult{Channel: ch, Messages: msgs}, nil
 
+	case "messages_before":
+		var p rpc.MessagesBeforeParams
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return nil, err
+		}
+		ch, err := s.store.ResolveChannel(p.TeamID, p.Channel)
+		if err != nil {
+			return nil, err
+		}
+		limit := p.Limit
+		if limit <= 0 {
+			limit = 50
+		}
+		msgs, err := s.store.ListMessagesBefore(ch.TeamID, ch.ID, p.Before, "", limit)
+		if err != nil {
+			return nil, err
+		}
+		return rpc.MessagesBeforeResult{Channel: ch, Messages: msgs, HasMore: len(msgs) == limit}, nil
+
 	case "thread":
 		var p rpc.ThreadParams
 		if err := json.Unmarshal(raw, &p); err != nil {

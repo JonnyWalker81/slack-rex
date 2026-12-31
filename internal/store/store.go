@@ -1116,9 +1116,21 @@ func (s *Store) UpdateReaction(teamID, channelID, ts, emoji, userID string, adde
 
 // ListMessages returns top-level messages (including broadcast replies) in chronological order.
 func (s *Store) ListMessages(teamID, channelID string, limit int) ([]Message, error) {
+	return s.listMessages(teamID, channelID, "", nil, limit)
+}
+
+// ListMessagesBefore returns the newest top-level messages older than before, in
+// chronological order. A non-empty from leaves out messages older than it.
+func (s *Store) ListMessagesBefore(teamID, channelID, before, from string, limit int) ([]Message, error) {
+	return s.listMessages(teamID, channelID, "AND m.ts < ? AND m.ts >= ?", []any{before, from}, limit)
+}
+
+// listMessages runs the timeline query with an extra SQL condition and its arguments.
+func (s *Store) listMessages(teamID, channelID, cond string, condArgs []any, limit int) ([]Message, error) {
 	if limit <= 0 {
 		limit = 50
 	}
+	args := append([]any{teamID, channelID}, condArgs...)
 	rows, err := s.db.Query(`
 		SELECT m.team_id, m.channel_id, m.ts, m.thread_ts, m.user_id, m.bot_id, m.username, m.text, m.subtype,
 		       m.edited_ts, m.reply_count, m.latest_reply, m.reactions_json, m.files_json, m.attachments_json, m.blocks_json, m.created_at,
@@ -1126,11 +1138,11 @@ func (s *Store) ListMessages(teamID, channelID string, limit int) ([]Message, er
 		       COALESCE(NULLIF(m.avatar_url, ''), u.avatar_url, '')
 		FROM messages m
 		LEFT JOIN users u ON u.team_id = m.team_id AND u.id = m.user_id
-		WHERE m.team_id = ? AND m.channel_id = ?
+		WHERE m.team_id = ? AND m.channel_id = ? `+cond+`
 		  AND (m.thread_ts = '' OR m.thread_ts = m.ts OR m.subtype = 'thread_broadcast')
 		ORDER BY m.ts DESC
 		LIMIT ?
-	`, teamID, channelID, limit)
+	`, append(args, limit)...)
 	if err != nil {
 		return nil, err
 	}
