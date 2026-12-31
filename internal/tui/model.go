@@ -144,6 +144,7 @@ type (
 	messagesLoadedMsg struct {
 		channel  store.Channel
 		messages []store.Message
+		from     string // ts the messages are complete from; empty means the first one
 		err      error
 	}
 	threadLoadedMsg struct {
@@ -265,6 +266,7 @@ type msgLineMeta struct {
 
 type msgEntrySpan struct {
 	msgIdx int
+	ts     string
 	start  int
 	end    int
 }
@@ -277,6 +279,7 @@ type msgListCache struct {
 	drawer   drawerLayout
 	flat     []msgLineMeta
 	spans    []msgEntrySpan
+	anchor   scrollAnchor // position the next render keeps in place
 }
 
 type Model struct {
@@ -334,6 +337,7 @@ type Model struct {
 	timelineManualScroll bool // true when user scrolled with mouse wheel; cleared on j/k/click
 	timelineMaxScroll    int  // cached max scroll offset from last frame
 	timelineCache        msgListCache
+	older                olderHistory
 	threadOpen           bool
 	threadTS             string
 	threadMsgs           []store.Message
@@ -856,15 +860,20 @@ func (m *Model) fetchMessagesCmd(teamID, channel string, refresh bool, around st
 	m.refreshedChans[key] = true
 	// Keep a timeline that was widened (e.g. by jumping to a search hit) from
 	// shrinking back to the newest page on reload.
-	limit := 60
+	limit, through := 60, ""
 	if len(m.messages) > limit && m.messages[0].TeamID == teamID && m.messages[0].ChannelID == channel {
-		limit = len(m.messages)
+		limit = min(len(m.messages), reloadPageSize)
+		if m.timelineScroll >= 0 {
+			through = m.messages[0].TS // the user is reading back, so keep all of it
+		}
 	}
+	client, parent := m.client, m.ctx
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(m.ctx, 12*time.Second)
+		ctx, cancel := context.WithTimeout(parent, 12*time.Second)
 		defer cancel()
 		var res rpc.MessagesResult
-		err := m.client.Call(ctx, "messages", rpc.MessagesParams{
+		from := ""
+		err := client.Call(ctx, "messages", rpc.MessagesParams{
 			TeamID:  teamID,
 			Channel: channel,
 			Limit:   limit,
@@ -874,8 +883,10 @@ func (m *Model) fetchMessagesCmd(teamID, channel string, refresh bool, around st
 		if err != nil {
 			// Keep the requested channel so stale failures can be told apart from current ones.
 			res.Channel = store.Channel{TeamID: teamID, ID: channel}
+		} else if through != "" {
+			res.Messages, from = extendBack(ctx, client.Call, res.Channel, res.Messages, through)
 		}
-		return messagesLoadedMsg{channel: res.Channel, messages: res.Messages, err: err}
+		return messagesLoadedMsg{channel: res.Channel, messages: res.Messages, from: from, err: err}
 	}
 }
 
@@ -1351,6 +1362,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			prevSelTS = m.messages[m.msgIdx].TS
 		}
 		m.activeChan = &ch
+		if sameChan && !wasAtBottom {
+			msg.messages = joinOlder(m.messages, msg.messages, msg.from)
+		}
 		m.messages = msg.messages
 		m.msgCacheRev++
 		var jump *searchJump
@@ -1422,6 +1436,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, m.loadThreadCmd(ch.TeamID, ch.ID, m.threadTS, true))
 		}
 		return m, tea.Batch(cmds...)
+
+	case olderMessagesMsg:
+		return m, m.addOlderMessages(msg)
 
 	case threadLoadedMsg:
 		if !m.threadOpen || m.threadTS != msg.threadTS || (m.activeChan != nil && !m.isActiveChannel(msg.channel.TeamID, msg.channel.ID)) {
@@ -1848,6 +1865,9 @@ func (m *Model) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 		m.threadManualScroll = true
 	default:
 		if m.timelineMaxScroll <= 0 {
+			if delta < 0 {
+				return m, m.loadOlderCmd(true)
+			}
 			return m, nil
 		}
 		cur := m.timelineScroll
@@ -1863,6 +1883,9 @@ func (m *Model) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 			m.timelineScroll = next
 		}
 		m.timelineManualScroll = true
+		if delta < 0 && next <= olderWheelMargin {
+			return m, m.loadOlderCmd(cur == 0)
+		}
 	}
 	return m, nil
 }
@@ -2648,14 +2671,17 @@ func (m *Model) handleMessageNavKey(key string) (tea.Model, tea.Cmd) {
 		if *idx < len(list)-1 {
 			*idx++
 		}
-	case "k", "up":
+	case "k", "up", "g":
 		*manual = false
-		if *idx > 0 {
+		atTop := *idx == 0
+		if key == "g" {
+			*idx = 0
+		} else if !atTop {
 			*idx--
 		}
-	case "g":
-		*manual = false
-		*idx = 0
+		if m.focus == focusTimeline && *idx <= olderKeyMargin {
+			return m, m.loadOlderCmd(atTop)
+		}
 	case "G":
 		*manual = false
 		if len(list) > 0 {
@@ -4098,7 +4124,7 @@ func (m *Model) renderMessageList(msgs []store.Message, selIdx int, focused bool
 				fm.line = clampLineWidth(fm.line, w)
 				flat = append(flat, fm)
 			}
-			spans = append(spans, msgEntrySpan{msgIdx: e.msgIdx, start: startLine, end: len(flat)})
+			spans = append(spans, msgEntrySpan{msgIdx: e.msgIdx, ts: msgs[e.msgIdx].TS, start: startLine, end: len(flat)})
 		}
 		if cache != nil {
 			cache.valid = true
@@ -4111,6 +4137,9 @@ func (m *Model) renderMessageList(msgs []store.Message, selIdx int, focused bool
 		}
 	}
 
+	if top, ok := cache.takeHeldPosition(); ok && scrollTop != nil && *scrollTop >= 0 {
+		*scrollTop = top
+	}
 	flat := cache.flat
 	spans := cache.spans
 	if len(spans) == 0 {
@@ -4430,6 +4459,7 @@ func (m *Model) renderModal() string {
 			"  z / Space      Collapse or expand sidebar section (or click section header)",
 			"  x / right-click Move a conversation to another section",
 			"  Ctrl+K         Quick switcher across all channels & DMs",
+			"  k / g          Up / top of loaded messages; near the top, older ones load (wheel too)",
 			"  i / a          Focus message composer (Enter sends, Alt+Enter newline)",
 			"  Tab            Autocomplete @user, #channel, :emoji: (or cycle panes)",
 			"  Ctrl+E         Compose message in $EDITOR",
