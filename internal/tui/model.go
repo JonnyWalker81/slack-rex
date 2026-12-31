@@ -867,12 +867,13 @@ func (m *Model) fetchMessagesCmd(teamID, channel string, refresh bool, around st
 			through = m.messages[0].TS // the user is reading back, so keep all of it
 		}
 	}
+	client, parent := m.client, m.ctx
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(m.ctx, 12*time.Second)
+		ctx, cancel := context.WithTimeout(parent, 12*time.Second)
 		defer cancel()
 		var res rpc.MessagesResult
 		from := ""
-		err := m.client.Call(ctx, "messages", rpc.MessagesParams{
+		err := client.Call(ctx, "messages", rpc.MessagesParams{
 			TeamID:  teamID,
 			Channel: channel,
 			Limit:   limit,
@@ -883,7 +884,7 @@ func (m *Model) fetchMessagesCmd(teamID, channel string, refresh bool, around st
 			// Keep the requested channel so stale failures can be told apart from current ones.
 			res.Channel = store.Channel{TeamID: teamID, ID: channel}
 		} else if through != "" {
-			res.Messages, from = extendBack(ctx, m.client.Call, res.Channel, res.Messages, through)
+			res.Messages, from = extendBack(ctx, client.Call, res.Channel, res.Messages, through)
 		}
 		return messagesLoadedMsg{channel: res.Channel, messages: res.Messages, from: from, err: err}
 	}

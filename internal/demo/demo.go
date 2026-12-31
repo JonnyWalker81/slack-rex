@@ -468,11 +468,15 @@ func (s *Server) handleRPC(_ context.Context, method string, raw json.RawMessage
 		if err != nil {
 			return nil, err
 		}
-		msgs, err := s.store.ListMessagesBefore(ch.TeamID, ch.ID, p.Before, "", p.Limit)
+		limit := p.Limit
+		if limit <= 0 {
+			limit = 50
+		}
+		msgs, err := s.store.ListMessagesBefore(ch.TeamID, ch.ID, p.Before, "", limit)
 		if err != nil {
 			return nil, err
 		}
-		return rpc.MessagesBeforeResult{Channel: ch, Messages: msgs, HasMore: len(msgs) == p.Limit}, nil
+		return rpc.MessagesBeforeResult{Channel: ch, Messages: msgs, HasMore: len(msgs) == limit}, nil
 
 	case "thread":
 		var p rpc.ThreadParams

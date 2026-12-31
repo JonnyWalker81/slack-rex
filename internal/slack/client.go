@@ -843,7 +843,8 @@ func (c *Client) ConversationsHistoryAt(ctx context.Context, channelID, latest s
 }
 
 // ConversationsHistoryBefore fetches up to limit messages older than before, and
-// reports whether Slack has even older ones.
+// reports whether Slack has even older ones. It reads past a few empty pages, since
+// asking for the same ts again would only return the same empty page.
 func (c *Client) ConversationsHistoryBefore(ctx context.Context, channelID, before string, limit int) ([]store.Message, bool, error) {
 	params := url.Values{
 		"channel":   {channelID},
@@ -851,18 +852,28 @@ func (c *Client) ConversationsHistoryBefore(ctx context.Context, channelID, befo
 		"inclusive": {"false"},
 		"limit":     {strconv.Itoa(limit)},
 	}
-	var resp struct {
-		Messages []rawMessage `json:"messages"`
-		HasMore  bool         `json:"has_more"`
+	for page := 1; ; page++ {
+		var resp struct {
+			Messages         []rawMessage `json:"messages"`
+			HasMore          bool         `json:"has_more"`
+			ResponseMetadata struct {
+				NextCursor string `json:"next_cursor"`
+			} `json:"response_metadata"`
+		}
+		if err := c.postForm(ctx, "conversations.history", params, &resp); err != nil {
+			return nil, false, err
+		}
+		cursor := resp.ResponseMetadata.NextCursor
+		if len(resp.Messages) == 0 && resp.HasMore && cursor != "" && page < 5 {
+			params.Set("cursor", cursor)
+			continue
+		}
+		out := make([]store.Message, 0, len(resp.Messages))
+		for _, rm := range resp.Messages {
+			out = append(out, convertRawMessage(c.teamID, channelID, rm))
+		}
+		return out, resp.HasMore, nil
 	}
-	if err := c.postForm(ctx, "conversations.history", params, &resp); err != nil {
-		return nil, false, err
-	}
-	out := make([]store.Message, 0, len(resp.Messages))
-	for _, rm := range resp.Messages {
-		out = append(out, convertRawMessage(c.teamID, channelID, rm))
-	}
-	return out, resp.HasMore, nil
 }
 
 // ConversationsReplies fetches all messages in a thread.

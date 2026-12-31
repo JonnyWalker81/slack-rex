@@ -30,6 +30,10 @@ func (d *Daemon) messagesBefore(ctx context.Context, p rpc.MessagesBeforeParams)
 	if !p.Cached {
 		var fetched []store.Message
 		fetched, slackHasMore, slackErr = d.fetchBefore(ctx, ch, p.Before, limit)
+		if slackHasMore && len(fetched) == 0 {
+			// Any cached messages could follow a hole of unknown size.
+			return res, errors.New("Slack has older messages but sent none")
+		}
 		for _, m := range fetched {
 			if err := d.store.UpsertMessage(m); err != nil {
 				return res, err

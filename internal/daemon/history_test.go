@@ -116,6 +116,52 @@ func TestMessagesBeforeFillsCacheHoles(t *testing.T) {
 	}
 }
 
+// Slack may send an empty page and still say there are more messages.
+func TestMessagesBeforeEmptySlackPage(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		empty int // empty pages Slack sends before the real one
+		ok    bool
+	}{{"then messages", 2, true}, {"every time", 1000, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			down, requests := false, 0
+			history := slackHistory(50, 100, &down)
+			d, st, _ := newTestDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_ = r.ParseForm()
+				if r.URL.Path != "/conversations.history" {
+					history.ServeHTTP(w, r)
+					return
+				}
+				cursor, _ := strconv.Atoi(r.Form.Get("cursor"))
+				if requests++; cursor >= tc.empty {
+					history.ServeHTTP(w, r)
+					return
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"ok": true, "messages": []any{}, "has_more": true,
+					"response_metadata": map[string]any{"next_cursor": strconv.Itoa(cursor + 1)},
+				})
+			}))
+			cacheHistory(t, st, 0, 5) // far older than the page asked for
+
+			res, err := before(t, d, 40, 25, false)
+			if !tc.ok {
+				if err == nil {
+					t.Fatalf("got %d messages from beyond a hole, want an error", len(res.Messages))
+				}
+				if requests > 10 {
+					t.Fatalf("asked Slack %d times", requests)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantRange(t, res.Messages, 15, 40)
+		})
+	}
+}
+
 func TestMessagesBeforeWithoutSlack(t *testing.T) {
 	down := true
 	d, st, _ := newTestDaemon(t, slackHistory(50, 100, &down))
