@@ -189,7 +189,7 @@ func (m *Model) settingsItems() []settingsItem {
 		{id: "notify_threads", label: "Notify on threads", value: onOff(m.cfg.NotifyThreads), hint: "Thread activity alerts"},
 		{id: "debounce", label: "Mark-read debounce", value: fmt.Sprintf("%ds", m.cfg.MarkReadDebounceS), hint: "Delay before syncing read cursors"},
 		{id: "presence_mode", label: "Show me as active", value: presenceLabel, hint: "Zen Mode pauses this. The daemon runs even with slack-rex closed"},
-		{id: "presence_idle", label: "Idle after", value: fmt.Sprintf("%d min", m.cfg.PresenceIdleMinutes()), hint: "For \"While using\". Slack then waits about 10 min to show you away"},
+		{id: "presence_idle", label: "Idle after", value: fmt.Sprintf("%d min", m.cfg.PresenceIdleMinutes()), hint: "For \"While using\". Slack then waits about 30 min to show you away"},
 		{id: "auto_update", label: "Auto-update daemon", value: onOff(m.cfg.AutoUpdate), hint: "Auto-install new GitHub Releases every 6h"},
 		{id: "cloud_sync", label: "Cloud DB snapshot sync", value: cloudLabel, hint: "Plaintext cache-snapshot.db (messages & drafts; no Keychain creds)"},
 		{id: "cloud_push", label: "Push cloud snapshot now", value: "Run →", hint: "Save compacted cache-snapshot.db now"},

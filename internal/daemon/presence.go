@@ -8,7 +8,7 @@ import (
 )
 
 // presenceInterval is how often Slack is told the user is active. It only has to be shorter
-// than Slack's own auto-away delay, which Slack documents as 10 minutes.
+// than Slack's own auto-away delay. Slack documents 10 minutes; a live test measured about 30.
 const presenceInterval = time.Minute
 
 // runPresence keeps the user shown as active in Slack for as long as the config asks for it.
