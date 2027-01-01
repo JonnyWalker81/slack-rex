@@ -88,6 +88,23 @@ type MessagesResult struct {
 	Messages []store.Message `json:"messages"`
 }
 
+// MessagesBeforeParams asks for one page of top-level messages older than Before.
+type MessagesBeforeParams struct {
+	TeamID  string `json:"team_id,omitempty"`
+	Channel string `json:"channel"`
+	Before  string `json:"before"`
+	Limit   int    `json:"limit,omitempty"`
+	// Cached reads only the local cache, without asking Slack.
+	Cached bool `json:"cached,omitempty"`
+}
+
+// MessagesBeforeResult is a page of older messages in chronological order.
+type MessagesBeforeResult struct {
+	Channel  store.Channel   `json:"channel"`
+	Messages []store.Message `json:"messages"`
+	HasMore  bool            `json:"has_more"`
+}
+
 // ThreadParams fetches replies in a thread.
 type ThreadParams struct {
 	TeamID   string `json:"team_id,omitempty"`

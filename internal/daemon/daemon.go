@@ -1311,6 +1311,13 @@ func (d *Daemon) handleRPC(ctx context.Context, method string, raw json.RawMessa
 		}
 		return rpc.MessagesResult{Channel: ch, Messages: msgs}, nil
 
+	case "messages_before":
+		var p rpc.MessagesBeforeParams
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return nil, err
+		}
+		return d.messagesBefore(ctx, p)
+
 	case "thread":
 		var p rpc.ThreadParams
 		if err := json.Unmarshal(raw, &p); err != nil {
