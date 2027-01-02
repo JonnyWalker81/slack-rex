@@ -1258,6 +1258,18 @@ func (d *Daemon) handleRPC(ctx context.Context, method string, raw json.RawMessa
 		d.mu.RUnlock()
 		return out, nil
 
+	case "cached_messages":
+		// A preview uses exact IDs from the sidebar. Do not resolve names,
+		// fetch stale history, or hydrate users on this path.
+		var p rpc.MessagesParams
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return nil, err
+		}
+		if p.TeamID == "" || p.Channel == "" {
+			return nil, fmt.Errorf("channel preview requires workspace and channel IDs")
+		}
+		return d.store.ListMessages(p.TeamID, p.Channel, 60)
+
 	case "messages":
 		var p rpc.MessagesParams
 		if err := json.Unmarshal(raw, &p); err != nil {
